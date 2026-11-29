@@ -7,3 +7,4 @@ out
 *.wav
 .piper
 done
+__pycache__

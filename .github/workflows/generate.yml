@@ -2,7 +2,7 @@ name: Make a video
 
 on:
   schedule:
-    # Three chances a day (about 10am, 2pm and 6pm New York). Each run makes a video only while
+    # Three chances a day (cron is UTC: 10am, 2pm and 6pm New York in summer, 9am, 1pm and 5pm in winter). Each run makes a video only while
     # today's count is below "Videos per day" in Settings, so 1/day means only the first run does work.
     - cron: '7 14 * * *'
     - cron: '7 18 * * *'
