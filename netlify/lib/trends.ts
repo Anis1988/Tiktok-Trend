@@ -40,8 +40,18 @@ async function get(url: string, tries = 1, ms = 10_000): Promise<string> {
   }
 }
 
-/** What people are searching for today (Google Trends daily RSS, free). */
+/** What people are searching for today: Google Trends' daily RSS (free), or SerpApi when that feed fails or is empty. */
 export async function googleTrends(country: string): Promise<Candidate[]> {
+  let failed: unknown = null;
+  const rss = await googleTrendsRss(country).catch((e: unknown) => ((failed = e), [] as Candidate[]));
+  if (rss.length) return rss;
+  const serp = await serpTrends(country).catch((e: unknown) => ((failed ??= e), [] as Candidate[]));
+  if (serp.length) return serp;
+  if (failed) throw failed;
+  return [];
+}
+
+async function googleTrendsRss(country: string): Promise<Candidate[]> {
   const xml = await get(`https://trends.google.com/trending/rss?geo=${encodeURIComponent(country)}`);
   return items(xml).slice(0, 20).map((it) => {
     const news = it.match(/<ht:news_item>[\s\S]*?<\/ht:news_item>/gi) ?? [];
@@ -51,6 +61,23 @@ export async function googleTrends(country: string): Promise<Candidate[]> {
       headlines: news.slice(0, 3).map((n) => ({ title: tag(n, 'ht:news_item_title'), url: tag(n, 'ht:news_item_url'), site: tag(n, 'ht:news_item_source') || undefined })),
     };
   }).filter((c) => c.topic && c.headlines.length);
+}
+
+/**
+ * Backup for Google Trends (optional, SERPAPI_API_KEY, free plan: about 250 searches a month): SerpApi's
+ * "Trending now" list, with fresh Google News headlines about each search. Used only when Google's own feed fails or
+ * is empty, so it costs one search on those days. Nothing without the key.
+ */
+async function serpTrends(country: string): Promise<Candidate[]> {
+  const key = process.env.SERPAPI_API_KEY?.trim();
+  if (!key) return [];
+  const q = new URLSearchParams({ engine: 'google_trends_trending_now', geo: country, hours: '24', api_key: key });
+  const res = await fetch(`https://serpapi.com/search.json?${q}`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15_000) });
+  const j = (await res.json().catch(() => ({}))) as { error?: string; trending_searches?: { query?: string; search_volume?: number }[] };
+  if (!res.ok || j.error) throw new Error(`SerpApi Google Trends: ${j.error ?? `HTTP ${res.status}`}`); // never the address: it holds the key
+  const top = (j.trending_searches ?? []).map((t) => ({ q: t.query?.trim() ?? '', vol: t.search_volume })).filter((t) => t.q).slice(0, 10);
+  const found = await Promise.all(top.map(async (t) => ({ topic: t.q, traffic: t.vol ? `${n(t.vol)}+` : undefined, headlines: await newsAbout(t.q, country, 3) })));
+  return found.filter((c) => c.headlines.length);
 }
 
 const n = (x: number) => (x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${Math.round(x / 1e3)}K` : String(x));
@@ -187,6 +214,61 @@ export async function youtubeTrending(country: string, niche?: string): Promise<
   });
 }
 
+/**
+ * Hot posts on Reddit (optional, REDDIT_CLIENT_ID + REDDIT_CLIENT_SECRET of a free Reddit "script" app; Reddit's
+ * Data API is free for personal use, 100 requests a minute). Only link posts to a news site (no memes, pictures,
+ * self posts or NSFW), each with the article's headline and how big the discussion is. Nothing without the keys.
+ */
+const REDDIT_UA = 'web:trend-videos:1.0 (personal project)';
+const REDDIT_SUBS: Record<string, string> = {
+  gaming: 'Games+gamingnews', tech: 'technology+gadgets', sports: 'sports', movies: 'movies+television+anime', music: 'Music+popheads',
+  science: 'science+space', cars: 'cars+electricvehicles', food: 'food+Cooking', travel: 'travel', viral: 'nottheonion+UpliftingNews',
+};
+const REDDIT_ALL = 'news+worldnews+technology+science+Games+movies+sports';
+const NOT_NEWS = /(^|\.)(reddit\.com|redd\.it|imgur\.com|gfycat\.com|twitter\.com|x\.com|instagram\.com|tiktok\.com|streamable\.com)$/i;
+let redditLogin: { token: string; until: number } | null = null;
+
+async function redditToken(): Promise<string | null> {
+  const id = process.env.REDDIT_CLIENT_ID?.trim();
+  const secret = process.env.REDDIT_CLIENT_SECRET?.trim();
+  if (!id || !secret) return null;
+  if (redditLogin && Date.now() < redditLogin.until) return redditLogin.token;
+  const res = await fetch('https://www.reddit.com/api/v1/access_token', {
+    method: 'POST',
+    headers: { Authorization: `Basic ${Buffer.from(`${id}:${secret}`).toString('base64')}`, 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': REDDIT_UA },
+    body: 'grant_type=client_credentials',
+    signal: AbortSignal.timeout(10_000),
+  });
+  const j = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error?: string };
+  if (!res.ok || !j.access_token) throw new Error(`Reddit login: ${j.error ?? `HTTP ${res.status}`}`);
+  redditLogin = { token: j.access_token, until: Date.now() + Math.max(60, (j.expires_in ?? 3600) - 120) * 1000 };
+  return j.access_token;
+}
+
+interface RedditPost { title?: string; url?: string; domain?: string; permalink?: string; subreddit?: string; score?: number; num_comments?: number; over_18?: boolean; stickied?: boolean; is_self?: boolean }
+
+export async function redditHot(niche?: string): Promise<Candidate[]> {
+  const token = await redditToken();
+  if (!token) return [];
+  const subs = (niche && REDDIT_SUBS[niche]) || REDDIT_ALL;
+  const res = await fetch(`https://oauth.reddit.com/r/${subs}/hot?limit=50&raw_json=1`, { headers: { Authorization: `Bearer ${token}`, 'User-Agent': REDDIT_UA }, signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(`Reddit: HTTP ${res.status}`);
+  const j = (await res.json()) as { data?: { children?: { data: RedditPost }[] } };
+  return (j.data?.children ?? []).map((c) => c.data).flatMap((p): Candidate[] => {
+    const title = p.title?.replace(/\s+/g, ' ').trim();
+    const site = (p.domain ?? '').replace(/^www\./, '');
+    if (!title || !p.url || !/^https?:\/\//.test(p.url) || p.over_18 || p.stickied || p.is_self || (p.score ?? 0) < 50 || !site || NOT_NEWS.test(site)) return [];
+    const talk = `${n(p.score ?? 0)} upvotes, ${n(p.num_comments ?? 0)} comments`;
+    return [{
+      topic: `Hot on Reddit: ${title}`, traffic: `${n(p.score ?? 0)} Reddit upvotes`,
+      headlines: [
+        { title, url: p.url, site },
+        { title: `People are talking about it on Reddit (r/${p.subreddit ?? 'news'}, ${talk})`, url: `https://www.reddit.com${p.permalink ?? ''}`, site: 'Reddit' },
+      ],
+    }];
+  }).slice(0, 10);
+}
+
 /** Today's news for one of your topics (Google News RSS, free). Each headline is its own candidate. */
 export async function topicNews(topic: string, country: string): Promise<Candidate[]> {
   const q = encodeURIComponent(`${topic} when:1d`);
@@ -275,6 +357,7 @@ export async function nicheCandidates(n: Niche, country: string, recent: string[
   const jobs: Promise<Candidate[]>[] = [
     ...n.focus.map((f) => topicNews(f, country).then((cs) => cs.slice(0, 3))),
     youtubeTrending(country, cat.id).then((cs) => cs.slice(0, 3)), // what's trending in this category on YouTube today
+    redditHot(cat.id).then((cs) => cs.slice(0, 3)), // hot news links in this category's subreddits (only with the Reddit keys)
     ...order.map((s) => topicNews(s.query, country).then((cs) => cs.slice(0, 6).map((c) => ({ ...c, topic: c.topic.replace(s.query, s.label) })))),
     ...cat.feeds.map((u) => feedNews(u, cat.label)),
     ...(n.mix === 'mix' ? [googleTrends(country), wikipediaTrends(country)] : []),
@@ -294,17 +377,17 @@ export async function nicheCandidates(n: Niche, country: string, recent: string[
 
 /** Everything worth considering today, minus topics used recently. */
 export async function findCandidates(topics: string[], country: string, recent: string[]): Promise<{ candidates: Candidate[]; errors: string[] }> {
-  const jobs = [googleTrends(country), ...topics.map((t) => topicNews(t, country)), wikipediaTrends(country), youtubeTrending(country).then((cs) => cs.slice(0, 8))];
+  const jobs = [googleTrends(country), ...topics.map((t) => topicNews(t, country)), wikipediaTrends(country), youtubeTrending(country).then((cs) => cs.slice(0, 8)), redditHot().then((cs) => cs.slice(0, 8))];
   const settled = await Promise.allSettled(jobs);
   const errors = settled.flatMap((r) => (r.status === 'rejected' ? [String(r.reason instanceof Error ? r.reason.message : r.reason)] : []));
   const seen = new Set(recent.map((t) => t.toLowerCase()));
   const out: Candidate[] = [];
   // With your topics set, your topics come first; general trends fill in.
   const lists = settled.map((r) => (r.status === 'fulfilled' ? r.value : []));
-  // Order: your topics (if any), then Google Trends, then Wikipedia and YouTube, mixed so each source gets a fair look.
+  // Order: your topics (if any), then Google Trends, then Wikipedia, YouTube and Reddit, mixed so each source gets a fair look.
   const [trends, ...rest] = lists;
-  const [wiki, yt] = rest.splice(-2);
-  const mixed = trends.flatMap((c, i) => [c, ...(wiki[i] ? [wiki[i]] : []), ...(yt[i] ? [yt[i]] : [])]).concat(wiki.slice(trends.length), yt.slice(trends.length));
+  const others = rest.splice(-3); // Wikipedia, YouTube, Reddit
+  const mixed = trends.flatMap((c, i) => [c, ...others.flatMap((l) => (l[i] ? [l[i]] : []))]).concat(...others.map((l) => l.slice(trends.length)));
   const ordered = [...rest.flat(), ...mixed];
   for (const c of ordered) {
     const k = c.topic.toLowerCase();

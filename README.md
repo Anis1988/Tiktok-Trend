@@ -6,7 +6,7 @@ Makes short vertical videos about what's trending, emails you a preview, and aft
 
 1. **GitHub Actions** (`.github/workflows/generate.yml`, daily or "Make a video now"):
    "My channel" niche (category → subcategories that take turns → focus words; Google News + specialist feeds + YouTube
-   trending in that category, `src/lib/niches.ts`) or Google Trends + Wikipedia most-read spikes + YouTube trending → Claude writes a script from the headlines (structured output, daily cap) →
+   trending in that category, `src/lib/niches.ts`) or Google Trends (SerpApi backup with `SERPAPI_API_KEY`) + Wikipedia most-read spikes + YouTube trending + hot Reddit news links (optional, `REDDIT_CLIENT_ID`/`REDDIT_CLIENT_SECRET`) → Claude writes a script from the headlines (structured output, daily cap) →
    Kokoro AI voice (Piper as backup) → real photos (Wikimedia, NASA, Openverse), animated charts and maps (`pipeline/lib/graphics.ts`), Pixabay stock clips (or Pexels) → ffmpeg (1080×1920, zooms, crossfades, word-by-word
    captions, -14 LUFS sound, optional soft music, hook card, keyword pop, sound effects, progress bar, niche look,
    end card; options in Videos → Video style & effects) → saved in Netlify Blobs → review email (EmailJS).

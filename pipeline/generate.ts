@@ -380,7 +380,7 @@ async function weeklyRecap(saved: AppSettings, manual: boolean): Promise<void> {
 
 /** A headline for the card: Google News titles end in " - Site", which is shown separately. */
 function headlineOf(h: Candidate['headlines'][number] | undefined): DraftLine['headline'] {
-  if (!h?.title || h.site === 'Wikipedia' || h.site === 'YouTube') return undefined;
+  if (!h?.title || h.site === 'Wikipedia' || h.site === 'YouTube' || h.site === 'Reddit') return undefined;
   const title = h.site ? (h.title.endsWith(` - ${h.site}`) ? h.title.slice(0, -(h.site.length + 3)) : h.title) : h.title.replace(/\s+-\s+[^-]{2,40}$/, '');
   return { title: title.trim().slice(0, 200), site: h.site?.slice(0, 60) };
 }
