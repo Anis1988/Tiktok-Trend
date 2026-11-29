@@ -28,7 +28,10 @@ export async function cleanUp(s: AppSettings, log: (...a: unknown[]) => void): P
   // Files of videos that are no longer in the list (deleted, or dropped off the latest 200).
   const known = new Set((await listVideos()).map((v) => v.id));
   const { blobs } = await files.list();
-  const orphans = blobs.map((b) => b.key).filter((k) => !known.has(k.replace(/\.(mp4|jpg)$/, '')));
+  // A video job uploads the files a few seconds before it adds the video to the list: files of a video made today or
+  // yesterday (ids start with the day) are never treated as leftovers, or a clean-up running in that moment deletes them.
+  const recent = new Set([0, 1].map((d) => new Date(now - d * 86400_000).toISOString().slice(0, 10)));
+  const orphans = blobs.map((b) => b.key).filter((k) => !known.has(k.replace(/\.(mp4|jpg)$/, '')) && !recent.has(k.slice(0, 10)));
   await Promise.all(orphans.map((k) => files.delete(k)));
   if (ids.size || orphans.length) log(`Clean-up: deleted ${ids.size} video(s) older than ${s.cleanup.days} days${orphans.length ? ` and ${orphans.length} leftover file(s)` : ''}.`);
 }
