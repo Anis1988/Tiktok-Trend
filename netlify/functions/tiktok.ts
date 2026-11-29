@@ -1,6 +1,6 @@
 import { guard, json, rateLimited } from '../lib/guard';
 import { setTikTok } from '../lib/store';
-import { sign, verify } from '../lib/sign';
+import { freshState, sign } from '../lib/sign';
 import { authorizeUrl, exchangeCode, tiktokReady } from '../lib/tiktok';
 
 export const config = { path: '/api/tiktok/:action' };
@@ -18,10 +18,8 @@ export default async (req: Request, ctx: { params: { action?: string } }): Promi
     const limited = rateLimited(req, 'tiktok-cb', 10);
     if (limited) return limited;
     const url = new URL(req.url);
-    const state = url.searchParams.get('state') ?? '';
-    const [ts, sig] = state.split('.');
     const back = (q: string) => Response.redirect(`${url.origin}/settings?tiktok=${q}`, 302);
-    if (!verify(`tiktok:${ts}`, sig) || Date.now() - Number(ts) > 15 * 60_000) return back('expired');
+    if (!freshState('tiktok', url.searchParams.get('state'))) return back('expired');
     const code = url.searchParams.get('code');
     if (!code) return back(encodeURIComponent(url.searchParams.get('error_description') ?? url.searchParams.get('error') ?? 'cancelled'));
     try {

@@ -1,6 +1,6 @@
 import { guard, json, rateLimited } from '../lib/guard';
 import { setMeta, setYouTube } from '../lib/store';
-import { sign, verify } from '../lib/sign';
+import { freshState, sign } from '../lib/sign';
 import { youtubeAuthorizeUrl, youtubeExchangeCode, youtubeReady } from '../lib/youtube';
 import { metaAuthorizeUrl, metaExchangeCode, metaReady } from '../lib/meta';
 
@@ -24,9 +24,8 @@ export default async (req: Request, ctx: { params: { platform?: string; action?:
     const limited = rateLimited(req, `${p}-cb`, 10);
     if (limited) return limited;
     const url = new URL(req.url);
-    const [ts, sig] = (url.searchParams.get('state') ?? '').split('.');
     const back = (q: string) => Response.redirect(`${url.origin}/settings?connected=${p}&result=${q}`, 302);
-    if (!verify(`${p}:${ts}`, sig) || Date.now() - Number(ts) > 15 * 60_000) return back('expired');
+    if (!freshState(p, url.searchParams.get('state'))) return back('expired');
     const code = url.searchParams.get('code');
     if (!code) return back(encodeURIComponent(url.searchParams.get('error_description') ?? url.searchParams.get('error_message') ?? url.searchParams.get('error') ?? 'cancelled'));
     try {
