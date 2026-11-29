@@ -12,6 +12,9 @@ async function main() {
   if (!v) throw new Error(`Video ${id} not found.`);
   const platform = process.env.PLATFORM || 'tiktok';
   if (platform !== 'tiktok') return sendOther(v, platform as PlatformId);
+  // Only a video you approved goes to TikTok (Approve sets "publishing"; Retry after a failed send too), even if this
+  // job is started by hand from GitHub with any video id.
+  if (!['approved', 'publishing', 'failed'].includes(v.status) || !v.sizeBytes) throw new Error(`Video ${id} is ${v.status}: approve it in the app first.`);
   return sendTikTok(v, 'drafts');
 }
 
