@@ -4,11 +4,13 @@
  * in Master switches it off in every app at once).
  *
  * Fail-open: when Master can't be reached or answers nonsense, the app carries on as normal.
- * One question per 30 s per server instance, 1.5 s at most. `MASTER_SWITCH=off` turns the check off;
+ * One question per 30 s per server instance (failures cached 30 s too), 1.5 s at most. `MASTER_SWITCH=off` turns the check off;
  * `MASTER_URL` points it at another Master address.
  */
 const APP_ID = 'trend-videos';
-export const masterUrl = () => (process.env.MASTER_URL || 'https://master-app-anis-s-team1.vercel.app').replace(/\/$/, '');
+// Master's public production address. The team address (master-app-anis-s-team1.vercel.app) is behind Vercel
+// Authentication: a server asking it gets a login redirect, so the switch was never read (silently "run").
+export const masterUrl = () => (process.env.MASTER_URL || 'https://master-app-beige.vercel.app').replace(/\/$/, '');
 
 export interface MasterSwitch { ai: boolean; work: boolean }
 
@@ -21,11 +23,13 @@ export async function masterSwitch(): Promise<MasterSwitch> {
   if (process.env.MASTER_SWITCH === 'off') return { ai: false, work: false };
   if (last && Date.now() - last.at < 30_000) return last.s;
   try {
-    const res = await fetch(`${masterUrl()}/api/flags?app=${APP_ID}`, { signal: AbortSignal.timeout(1500) });
+    // A redirect (e.g. to a login page) or any non-2xx answer is a failure, not "run".
+    const res = await fetch(`${masterUrl()}/api/flags?app=${APP_ID}`, { signal: AbortSignal.timeout(1500), redirect: 'manual' });
     if (!res.ok) throw new Error(`Master answered ${res.status}`);
     const j = (await res.json()) as Partial<MasterSwitch>;
     last = { at: Date.now(), s: { ai: j.ai === true, work: j.work === true } };
   } catch {
+    // Fail-open: keep the last answer (or "run") for 30 s instead of asking again on every call.
     last = { at: Date.now(), s: last?.s ?? { ai: false, work: false } };
   }
   return last.s;
