@@ -288,3 +288,11 @@ export const STATUS_LABEL: Record<VideoStatus, string> = {
   rejected: 'Rejected',
   failed: 'Failed',
 };
+
+/** 🗝️ Settings → Keys on the server: one key (or a set of env vars that go together). Never a value, only set or not. */
+export interface KeyState {
+  name: string; env: string[]; for: string; url?: string;
+  where: 'netlify' | 'github' | 'both';
+  netlify?: boolean; // set in Netlify (absent for GitHub-only keys)
+  github?: boolean | null; // set in GitHub Actions, as seen by the last video job; null = not known yet
+}

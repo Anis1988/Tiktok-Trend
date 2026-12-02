@@ -8,6 +8,7 @@ import { ClipCard } from '../components/MyClips';
 import { AutoPostView, SeriesView } from '../components/DailySeries';
 import { DEFAULT_SETTINGS } from '../lib/types';
 import { HookABPanel } from '../components/HookAB';
+import { KeyRows } from '../components/Keys';
 import type { HookAB } from '../lib/hooks';
 import type { Niche } from '../lib/niches';
 
@@ -514,6 +515,14 @@ export function Guide() {
           <Key name="GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET">optional, same as in Netlify (YouTube uploads run on GitHub).</Key>
         </ul>
         <p><b>TikTok developer app</b> (developers.tiktok.com): create an app, add the products <b>Login Kit</b> and <b>Content Posting API</b>, scopes <code>user.info.basic</code>, <code>video.upload</code> and <code>video.list</code> (to find your posts afterwards; read-only), and the redirect address <code>https://your-site.netlify.app/api/tiktok/callback</code>. TikTok also asks for a Terms of Service and a Privacy Policy link: use <code>https://your-site.netlify.app/terms</code> and <code>https://your-site.netlify.app/privacy</code> (also linked at the bottom of every page). Submit it for review. When approved, add its keys and tap <b>Connect TikTok</b> in Settings.</p>
+        <p><b>🗝️ Is everything set up?</b> Settings → <b>Keys on the server</b> (tap Show) lists every key above: what it's for, its name, and for each place it's needed <b>✓ Set up</b> or <b>○ Missing</b>, with a <b>Get key</b> button when one is missing. It never shows a key itself. GitHub's keys can't be read from the website, so they show what the last video job had (<b>? Unknown</b> until a video has been made once). Example (made up):</p>
+        <div className="rounded-xl border border-white/10 bg-white/5 px-3">
+          <KeyRows keys={[
+            { name: 'Claude (paid AI)', env: ['ANTHROPIC_API_KEY'], for: 'Writes the scripts (capped per day in Cost control)', where: 'github', github: true },
+            { name: 'YouTube trending', env: ['YOUTUBE_API_KEY'], for: 'YouTube’s trending chart as a topic source (optional)', url: 'https://console.cloud.google.com/apis/library/youtube.googleapis.com', where: 'both', netlify: true, github: false },
+            { name: 'Reddit', env: ['REDDIT_CLIENT_ID', 'REDDIT_CLIENT_SECRET'], for: 'Hot Reddit news links as topic ideas (optional)', url: 'https://www.reddit.com/prefs/apps', where: 'both', netlify: false, github: null },
+          ]} />
+        </div>
       </Section>
     </div>
   );

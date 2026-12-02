@@ -1,4 +1,4 @@
-import type { AppSettings, DraftLine, Extra, MediaItem, PlatformId, VideoRecord } from './types';
+import type { AppSettings, DraftLine, Extra, KeyState, MediaItem, PlatformId, VideoRecord } from './types';
 
 /** sendTo: platforms you can send to (only on the email review page, which has no access code). */
 export type Video = VideoRecord & { sig: string; sendTo?: PlatformId[]; tiktokConnected?: boolean };
@@ -9,6 +9,7 @@ export interface Status {
   youtube: { connected: boolean; name?: string | null };
   meta: { connected: boolean; page?: string; instagram?: string | null };
   ai: { used: number; limit: number };
+  keys?: { keys: KeyState[]; githubAt: string | null };
 }
 
 const TOKEN_KEY = 'tt.accessCode';

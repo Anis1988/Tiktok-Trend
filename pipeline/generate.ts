@@ -15,6 +15,7 @@ import { isPaused } from '../netlify/lib/pause';
 import { LISTY, bingNews, feedNews, findCandidates, nicheCandidates, seriesTrending, subjectNews, type Candidate } from '../netlify/lib/trends';
 import { CATEGORIES, DEFAULT_LOOK, findCategory, subsOf, type Niche } from '../src/lib/niches';
 import { cleanUp } from '../netlify/lib/cleanup';
+import { recordGithubKeys } from '../netlify/lib/keys';
 import { MODEL, writeScript, type AiUsage, type ScriptOut, type SeriesBrief } from './lib/script';
 import { HOOK_INFO, hookGroup, planHooks, type HookAB } from '../src/lib/hooks';
 import { noteAiCall } from '../netlify/lib/aiUse';
@@ -109,6 +110,8 @@ function settingsFor(raw: string | undefined, saved: AppSettings): AppSettings {
 
 async function main() {
   // ⏸ Paused in the app: no AI, no clean-up, no video, no email, no posting. Ends here without an error.
+  // 🗝️ Which GitHub secrets this job has (true/false only, never a value), for Settings → Keys on the server.
+  await recordGithubKeys().catch((e) => log('Could not note the keys:', e instanceof Error ? e.message : e));
   if (await isPaused()) return log('The app is paused (⏸). Nothing done. Press Resume at the top of the app.');
   if (process.env.SAMPLE === '1') return sample();
   const manual = process.env.MANUAL === '1';

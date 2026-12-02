@@ -4,6 +4,7 @@ import { Card, Field, Skeleton, Toggle, toast } from '../components/ui';
 import { useSettings } from '../lib/useSettings';
 import { PhonePush } from '../components/PhonePush';
 import { SeriesView } from '../components/DailySeries';
+import { KeysCard } from '../components/Keys';
 import type { YouTubePrivacy } from '../lib/types';
 
 const YT_LABEL: Record<YouTubePrivacy, string> = { public: 'Public', unlisted: 'Unlisted', private: 'Private' };
@@ -189,6 +190,8 @@ export function Settings() {
       </Card>
 
       <PhonePush />
+
+      {st.keys && <KeysCard keys={st.keys.keys} githubAt={st.keys.githubAt} />}
 
       <Card title="This device">
         <Field label="Access code" hint="Saved on this device only.">
